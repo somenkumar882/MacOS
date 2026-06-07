@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>ClaudeOS</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+  body { width: 100%; height: 100vh; overflow: hidden; font-family: -apple-system, 'SF Pro Display', 'Helvetica Neue', sans-serif; }
+  #desktop {
+    width: 100%; height: 100%;
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 40%, #0f3460 70%, #533483 100%);
+    position: relative; overflow: hidden;
+  }
+  #desktop::before {
+    content: '';
+    position: absolute; inset: 0;
+    background-image:
+      radial-gradient(1px 1px at 20% 30%, rgba(255,255,255,0.6) 0%, transparent 100%),
+      radial-gradient(1px 1px at 60% 20%, rgba(255,255,255,0.4) 0%, transparent 100%),
+      radial-gradient(1px 1px at 80% 60%, rgba(255,255,255,0.5) 0%, transparent 100%),
+      radial-gradient(1px 1px at 40% 70%, rgba(255,255,255,0.3) 0%, transparent 100%),
+      radial-gradient(2px 2px at 10% 80%, rgba(255,255,255,0.4) 0%, transparent 100%),
+      radial-gradient(1px 1px at 90% 10%, rgba(255,255,255,0.5) 0%, transparent 100%);
+    pointer-events: none;
+  }
+  #menubar {
+    position: absolute; top: 0; left: 0; right: 0; height: 28px;
+    background: rgba(20,20,40,0.85);
+    backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 12px; z-index: 1000;
+    border-bottom: 0.5px solid rgba(255,255,255,0.12);
+  }
+  #menubar-left { display: flex; align-items: center; gap: 18px; }
+  #menubar-right { display: flex; align-items: center; gap: 14px; }
+  .menu-item { font-size: 13px; color: rgba(255,255,255,0.9); cursor: pointer; padding: 2px 6px; border-radius: 4px; transition: background 0.15s; }
+  .menu-item:hover { background: rgba(255,255,255,0.15); }
+  .menu-item.apple { font-size: 16px; font-weight: 600; }
+  #clock { font-size: 13px; color: rgba(255,255,255,0.9); letter-spacing: 0.3px; }
+  .desktop-icon { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer; padding: 8px; border-radius: 8px; transition: background 0.15s; width: 80px; }
+  .desktop-icon:hover { background: rgba(255,255,255,0.12); }
+  .desktop-icon .icon-img { width: 52px; height: 52px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 28px; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
+  .desktop-icon span { font-size: 11px; color: #fff; text-align: center; text-shadow: 0 1px 3px rgba(0,0,0,0.8); line-height: 1.3; }
+  #dock {
+    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+    background: rgba(255,255,255,0.12); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px);
+    border: 0.5px solid rgba(255,255,255,0.2); border-radius: 20px; padding: 8px 14px;
+    display: flex; align-items: flex-end; gap: 10px; z-index: 999;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  }
+  .dock-item { display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; transition: transform 0.15s ease; position: relative; }
+  .dock-item:hover { transform: translateY(-8px) scale(1.15); }
+  .dock-item .dock-icon { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 26px; box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
+  .dock-dot { width: 4px; height: 4px; border-radius: 50%; background: rgba(255,255,255,0.7); margin-top: 1px; }
+  .dock-separator { width: 1px; height: 40px; background: rgba(255,255,255,0.25); align-self: center; }
+  .dock-tooltip { position: absolute; bottom: 62px; left: 50%; transform: translateX(-50%); background: rgba(30,30,50,0.9); color: #fff; font-size: 11px; padding: 3px 8px; border-radius: 6px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 0.15s; border: 0.5px solid rgba(255,255,255,0.2); }
+  .dock-item:hover .dock-tooltip { opacity: 1; }
+  .window { position: absolute; background: rgba(28,28,40,0.95); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-radius: 12px; border: 0.5px solid rgba(255,255,255,0.15); box-shadow: 0 20px 60px rgba(0,0,0,0.6), 0 0 0 0.5px rgba(255,255,255,0.08); overflow: hidden; min-width: 320px; min-height: 200px; display: none; flex-direction: column; z-index: 100; }
+  .window.active { z-index: 200; box-shadow: 0 24px 80px rgba(0,0,0,0.7), 0 0 0 0.5px rgba(255,255,255,0.12); }
+  .window.visible { display: flex; }
+  .window-titlebar { height: 40px; display: flex; align-items: center; padding: 0 14px; background: rgba(40,40,60,0.8); border-bottom: 0.5px solid rgba(255,255,255,0.08); cursor: move; gap: 8px; flex-shrink: 0; }
+  .traffic-lights { display: flex; gap: 7px; }
+  .tl { width: 12px; height: 12px; border-radius: 50%; cursor: pointer; transition: filter 0.1s; }
+  .tl:hover { filter: brightness(1.3); }
+  .tl-close { background: #ff5f57; }
+  .tl-min { background: #febc2e; }
+  .tl-max { background: #28c840; }
+  .window-title { font-size: 13px; color: rgba(255,255,255,0.8); font-weight: 500; flex: 1; text-align: center; }
+  .window-body { flex: 1; overflow: auto; }
+  #finder-window { width: 640px; height: 400px; top: 80px; left: 80px; }
+  .finder-sidebar { width: 160px; background: rgba(20,20,35,0.8); border-right: 0.5px solid rgba(255,255,255,0.08); display: flex; flex-direction: column; padding: 10px 0; flex-shrink: 0; overflow-y: auto; }
+  .finder-section { margin-bottom: 12px; }
+  .finder-section-title { font-size: 10px; color: rgba(255,255,255,0.35); text-transform: uppercase; letter-spacing: 0.8px; padding: 0 14px 4px; }
+  .finder-item { display: flex; align-items: center; gap: 8px; padding: 5px 14px; font-size: 12px; color: rgba(255,255,255,0.75); cursor: pointer; border-radius: 6px; margin: 0 4px; transition: background 0.1s; }
+  .finder-item:hover, .finder-item.selected { background: rgba(99,102,241,0.4); color: #fff; }
+  .finder-item .fi { font-size: 14px; }
+  .finder-main { flex: 1; padding: 12px; display: flex; flex-direction: column; overflow: hidden; }
+  .finder-toolbar { display: flex; gap: 8px; margin-bottom: 12px; }
+  .finder-search { flex: 1; background: rgba(255,255,255,0.08); border: 0.5px solid rgba(255,255,255,0.15); border-radius: 8px; padding: 5px 10px; color: rgba(255,255,255,0.8); font-size: 12px; }
+  .finder-search::placeholder { color: rgba(255,255,255,0.3); }
+  .finder-search:focus { outline: none; border-color: rgba(99,102,241,0.6); }
+  .finder-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 8px; overflow-y: auto; }
+  .finder-file { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border-radius: 6px; cursor: pointer; transition: background 0.1s; }
+  .finder-file:hover { background: rgba(99,102,241,0.3); }
+  .finder-file .file-icon { font-size: 32px; line-height: 1; }
+  .finder-file span { font-size: 10px; color: rgba(255,255,255,0.7); text-align: center; line-height: 1.3; }
+  #notes-window { width: 500px; height: 380px; top: 100px; left: 200px; }
+  .notes-sidebar { width: 140px; background: rgba(35,30,20,0.9); border-right: 0.5px solid rgba(255,255,255,0.08); padding: 8px 0; flex-shrink: 0; }
+  .note-item { padding: 8px 12px; cursor: pointer; border-radius: 6px; margin: 0 4px; }
+  .note-item:hover, .note-item.selected { background: rgba(255,200,50,0.2); }
+  .note-item .note-title { font-size: 12px; color: rgba(255,255,255,0.85); font-weight: 500; }
+  .note-item .note-preview { font-size: 10px; color: rgba(255,255,255,0.4); margin-top: 2px; }
+  .notes-editor { flex: 1; padding: 14px; display: flex; flex-direction: column; }
+  .notes-editor textarea { flex: 1; background: transparent; border: none; color: rgba(255,255,255,0.85); font-size: 13px; font-family: 'Georgia', serif; line-height: 1.7; resize: none; }
+  .notes-editor textarea:focus { outline: none; }
+  #terminal-window { width: 560px; height: 340px; top: 120px; left: 150px; }
+  .terminal-body { background: rgba(10,10,20,0.98); padding: 12px 14px; font-family: 'SF Mono', 'Monaco', monospace; font-size: 12px; color: #00ff88; line-height: 1.6; overflow-y: auto; height: 100%; display: flex; flex-direction: column; }
+  .terminal-output { flex: 1; overflow-y: auto; }
+  .term-line { margin-bottom: 2px; }
+  .term-prompt { color: #7c86ff; }
+  .term-cmd { color: #fff; }
+  .term-result { color: #00ff88; }
+  .term-error { color: #ff5f57; }
+  .terminal-input-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+  .term-prompt-inline { color: #7c86ff; font-size: 12px; white-space: nowrap; }
+  #terminal-input { flex: 1; background: transparent; border: none; color: #fff; font-family: 'SF Mono', 'Monaco', monospace; font-size: 12px; }
+  #terminal-input:focus { outline: none; }
+  #calc-window { width: 280px; height: 400px; top: 100px; right: 100px; }
+  .calc-body { background: rgba(20,20,30,0.98); padding: 16px; display: flex; flex-direction: column; gap: 10px; height: 100%; }
+  .calc-display { background: rgba(0,0,0,0.5); border-radius: 10px; padding: 14px 16px; text-align: right; border: 0.5px solid rgba(255,255,255,0.08); }
+  .calc-sub { font-size: 13px; color: rgba(255,255,255,0.4); min-height: 18px; }
+  .calc-main { font-size: 34px; color: #fff; font-weight: 300; letter-spacing: -1px; overflow: hidden; text-overflow: ellipsis; }
+  .calc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; flex: 1; }
+  .calc-btn { border: none; border-radius: 10px; cursor: pointer; font-size: 16px; font-weight: 400; transition: filter 0.1s, transform 0.08s; display: flex; align-items: center; justify-content: center; }
+  .calc-btn:hover { filter: brightness(1.2); }
+  .calc-btn:active { transform: scale(0.93); }
+  .calc-btn.func { background: rgba(100,100,120,0.8); color: #fff; }
+  .calc-btn.op { background: rgba(255,149,0,0.9); color: #fff; }
+  .calc-btn.num { background: rgba(60,60,80,0.9); color: #fff; }
+  .calc-btn.zero { grid-column: span 2; }
+  #safari-window { width: 680px; height: 440px; top: 60px; left: 60px; }
+  .safari-toolbar { background: rgba(30,30,50,0.9); padding: 8px 14px; display: flex; align-items: center; gap: 8px; border-bottom: 0.5px solid rgba(255,255,255,0.08); flex-shrink: 0; }
+  .safari-nav-btn { background: rgba(255,255,255,0.08); border: none; color: rgba(255,255,255,0.6); width: 26px; height: 26px; border-radius: 6px; cursor: pointer; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+  .safari-nav-btn:hover { background: rgba(255,255,255,0.15); }
+  #safari-url { flex: 1; background: rgba(255,255,255,0.08); border: 0.5px solid rgba(255,255,255,0.12); border-radius: 8px; padding: 4px 12px; color: rgba(255,255,255,0.85); font-size: 12px; }
+  #safari-url:focus { outline: none; border-color: rgba(99,102,241,0.5); }
+  .safari-content { flex: 1; padding: 20px; overflow-y: auto; color: rgba(255,255,255,0.8); }
+  .safari-homepage { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: 16px; }
+  .safari-search-box { width: 360px; padding: 10px 16px; border-radius: 24px; background: rgba(255,255,255,0.1); border: 0.5px solid rgba(255,255,255,0.2); color: #fff; font-size: 14px; text-align: center; }
+  .safari-search-box:focus { outline: none; }
+  .safari-favorites { display: flex; gap: 24px; margin-top: 8px; }
+  .safari-fav { display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer; }
+  .safari-fav .fav-icon { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 24px; background: rgba(255,255,255,0.08); }
+  .safari-fav span { font-size: 11px; color: rgba(255,255,255,0.6); }
+  #photos-window { width: 600px; height: 420px; top: 80px; left: 100px; }
+  .photos-grid { padding: 12px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; overflow-y: auto; height: 100%; }
+  .photo-cell { aspect-ratio: 1; border-radius: 4px; cursor: pointer; transition: transform 0.15s; display: flex; align-items: center; justify-content: center; font-size: 36px; }
+  .photo-cell:hover { transform: scale(1.04); }
+  #music-window { width: 480px; height: 380px; top: 90px; left: 120px; }
+  .music-body { display: flex; height: 100%; }
+  .music-sidebar { width: 140px; background: rgba(20,15,30,0.9); border-right: 0.5px solid rgba(255,255,255,0.08); padding: 8px 0; flex-shrink: 0; }
+  .music-nav { padding: 5px 12px; font-size: 12px; color: rgba(255,255,255,0.6); cursor: pointer; border-radius: 6px; margin: 0 4px; }
+  .music-nav:hover, .music-nav.active { background: rgba(255,69,58,0.3); color: #fff; }
+  .music-main { flex: 1; display: flex; flex-direction: column; }
+  .now-playing { padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 10px; border-bottom: 0.5px solid rgba(255,255,255,0.08); }
+  .album-art { width: 80px; height: 80px; border-radius: 10px; background: linear-gradient(135deg, #ff3b30, #ff9500); display: flex; align-items: center; justify-content: center; font-size: 36px; box-shadow: 0 8px 24px rgba(255,60,50,0.4); }
+  .song-title { font-size: 13px; color: #fff; font-weight: 600; }
+  .song-artist { font-size: 11px; color: rgba(255,255,255,0.5); }
+  .music-controls { display: flex; align-items: center; gap: 20px; }
+  .music-btn { background: none; border: none; color: rgba(255,255,255,0.7); font-size: 18px; cursor: pointer; transition: color 0.15s; }
+  .music-btn.play { font-size: 26px; color: #fff; }
+  .music-btn:hover { color: #fff; }
+  .progress-bar { width: 100%; height: 3px; background: rgba(255,255,255,0.15); border-radius: 2px; cursor: pointer; }
+  .progress-fill { height: 100%; width: 40%; background: #fff; border-radius: 2px; }
+  .song-list { flex: 1; overflow-y: auto; padding: 8px 0; }
+  .song-row { display: flex; align-items: center; gap: 10px; padding: 6px 14px; cursor: pointer; border-radius: 6px; margin: 0 4px; }
+  .song-row:hover { background: rgba(255,255,255,0.06); }
+  .song-num { font-size: 11px; color: rgba(255,255,255,0.3); width: 14px; text-align: center; }
+  .song-info { flex: 1; }
+  .song-row-title { font-size: 12px; color: rgba(255,255,255,0.85); }
+  .song-row-artist { font-size: 10px; color: rgba(255,255,255,0.4); }
+  .song-dur { font-size: 11px; color: rgba(255,255,255,0.3); }
+  .resize-handle { position: absolute; bottom: 0; right: 0; width: 14px; height: 14px; cursor: se-resize; opacity: 0.4; }
+  .resize-handle::after { content: ''; position: absolute; bottom: 3px; right: 3px; width: 8px; height: 8px; border-right: 2px solid rgba(255,255,255,0.6); border-bottom: 2px solid rgba(255,255,255,0.6); }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 3px; }
+  .notification { position: absolute; top: 36px; right: 12px; width: 280px; background: rgba(40,40,60,0.95); backdrop-filter: blur(20px); border: 0.5px solid rgba(255,255,255,0.15); border-radius: 12px; padding: 12px 14px; z-index: 9999; animation: slideIn 0.3s ease; box-shadow: 0 8px 32px rgba(0,0,0,0.4); }
+  .notification-header { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .notification-app { font-size: 11px; color: rgba(255,255,255,0.4); text-transform: uppercase; letter-spacing: 0.5px; }
+  .notification-title { font-size: 13px; color: #fff; font-weight: 600; }
+  .notification-body { font-size: 12px; color: rgba(255,255,255,0.6); line-height: 1.4; }
+  @keyframes slideIn { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: translateX(0); } }
+</style>
+</head>
+<body>
+<div id="desktop">
+  <div id="menubar">
+    <div id="menubar-left">
+      <span class="menu-item apple">⌘</span>
+      <span class="menu-item" id="app-name-menu">Finder</span>
+      <span class="menu-item">File</span>
+      <span class="menu-item">Edit</span>
+      <span class="menu-item">View</span>
+      <span class="menu-item">Window</span>
+      <span class="menu-item">Help</span>
+    </div>
+    <div id="menubar-right">
+      <span class="menu-item">📶</span>
+      <span class="menu-item">🔋</span>
+      <span class="menu-item">🔍</span>
+      <span id="clock">Loading...</span>
+    </div>
+  </div>
+
+  <div class="desktop-icon" style="top:50px;right:20px;" ondblclick="openWindow('finder')">
+    <div class="icon-img" style="background:linear-gradient(135deg,#00c6ff,#0072ff)">🗂</div>
+    <span>Macintosh HD</span>
+  </div>
+  <div class="desktop-icon" style="top:150px;right:20px;" ondblclick="openWindow('finder')">
+    <div class="icon-img" style="background:linear-gradient(135deg,#f7971e,#ffd200)">📁</div>
+    <span>Projects</span>
+  </div>
+
+  <!-- FINDER -->
+  <div class="window" id="finder-window" onclick="focusWindow('finder-window')">
+    <div class="window-titlebar" id="finder-titlebar">
+      <div class="traffic-lights">
+        <div class="tl tl-close" onclick="closeWindow('finder-window')"></div>
+        <div class="tl tl-min" onclick="minimizeWindow('finder-window')"></div>
+        <div class="tl tl-max"></div>
+      </div>
+      <span class="window-title">Finder</span>
+    </div>
+    <div class="window-body" style="display:flex;height:calc(100% - 40px)">
+      <div class="finder-sidebar">
+        <div class="finder-section">
+          <div class="finder-section-title">Favorites</div>
+          <div class="finder-item selected"><span class="fi">🏠</span> Home</div>
+          <div class="finder-item"><span class="fi">🖥</span> Desktop</div>
+          <div class="finder-item"><span class="fi">📄</span> Documents</div>
+          <div class="finder-item"><span class="fi">⬇️</span> Downloads</div>
+          <div class="finder-item"><span class="fi">🖼</span> Pictures</div>
+          <div class="finder-item"><span class="fi">🎵</span> Music</div>
+        </div>
+        <div class="finder-section">
+          <div class="finder-section-title">Locations</div>
+          <div class="finder-item"><span class="fi">💿</span> Macintosh HD</div>
+          <div class="finder-item"><span class="fi">☁️</span> iCloud Drive</div>
+        </div>
+      </div>
+      <div class="finder-main">
+        <div class="finder-toolbar">
+          <input class="finder-search" type="text" placeholder="🔍  Search">
+        </div>
+        <div class="finder-grid">
+          <div class="finder-file"><div class="file-icon">📁</div><span>Applications</span></div>
+          <div class="finder-file"><div class="file-icon">📁</div><span>Documents</span></div>
+          <div class="finder-file"><div class="file-icon">📁</div><span>Downloads</span></div>
+          <div class="finder-file"><div class="file-icon">📁</div><span>Desktop</span></div>
+          <div class="finder-file"><div class="file-icon">📄</div><span>Resume.pdf</span></div>
+          <div class="finder-file"><div class="file-icon">📊</div><span>Budget.xlsx</span></div>
+          <div class="finder-file"><div class="file-icon">🎨</div><span>Design.fig</span></div>
+          <div class="finder-file"><div class="file-icon">💻</div><span>project.js</span></div>
+          <div class="finder-file"><div class="file-icon">🖼</div><span>Photo.png</span></div>
+          <div class="finder-file"><div class="file-icon">📝</div><span>Notes.txt</span></div>
+          <div class="finder-file"><div class="file-icon">🎵</div><span>Song.mp3</span></div>
+          <div class="finder-file"><div class="file-icon">📦</div><span>Archive.zip</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="resize-handle" data-win="finder-window"></div>
+  </div>
+
+  <!-- NOTES -->
+  <div class="window" id="notes-window" onclick="focusWindow('notes-window')">
+    <div class="window-titlebar" id="notes-titlebar">
+      <div class="traffic-lights">
+        <div class="tl tl-close" onclick="closeWindow('notes-window')"></div>
+        <div class="tl tl-min" onclick="minimizeWindow('notes-window')"></div>
+        <div class="tl tl-max"></div>
+      </div>
+      <span class="window-title">Notes</span>
+    </div>
+    <div class="window-body" style="display:flex;height:calc(100% - 40px)">
+      <div class="notes-sidebar">
+        <div style="padding:8px 14px;margin-bottom:6px;"><div style="font-size:10px;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:0.7px;margin-bottom:6px">All Notes</div></div>
+        <div class="note-item selected"><div class="note-title">Meeting Notes</div><div class="note-preview">Sprint planning review...</div></div>
+        <div class="note-item"><div class="note-title">Grocery List</div><div class="note-preview">Milk, eggs, bread...</div></div>
+        <div class="note-item"><div class="note-title">Ideas 💡</div><div class="note-preview">New app concept...</div></div>
+        <div class="note-item"><div class="note-title">Travel Plans</div><div class="note-preview">Goa trip details...</div></div>
+      </div>
+      <div class="notes-editor">
+        <div style="font-size:16px;color:#fff;font-weight:600;margin-bottom:4px;">Meeting Notes</div>
+        <div style="font-size:11px;color:rgba(255,255,255,0.3);margin-bottom:10px;">Today at 10:30 AM</div>
+        <textarea>Sprint planning review — Q3
+
+• Review velocity from last sprint
+• Assign story points to new tickets
+• Discuss blockers with backend team
+• Update Jira board
+
+Action items:
+→ Deploy hotfix by Friday
+→ Schedule design review
+→ Update API documentation</textarea>
+      </div>
+    </div>
+    <div class="resize-handle" data-win="notes-window"></div>
+  </div>
+
+  <!-- TERMINAL -->
+  <div class="window" id="terminal-window" onclick="focusWindow('terminal-window')">
+    <div class="window-titlebar" id="terminal-titlebar">
+      <div class="traffic-lights">
+        <div class="tl tl-close" onclick="closeWindow('terminal-window')"></div>
+        <div class="tl tl-min" onclick="minimizeWindow('terminal-window')"></div>
+        <div class="tl tl-max"></div>
+      </div>
+      <span class="window-title">Terminal — bash</span>
+    </div>
+    <div class="window-body" style="height:calc(100% - 40px)">
+      <div class="terminal-body">
+        <div class="terminal-output" id="term-output">
+          <div class="term-line"><span class="term-result">ClaudeOS 1.0.0 — Type 'help' for commands</span></div>
+        </div>
+        <div class="terminal-input-row">
+          <span class="term-prompt-inline">priyanka@ClaudeOS ~ %</span>
+          <input id="terminal-input" type="text" autocomplete="off" spellcheck="false" placeholder="type a command...">
+        </div>
+      </div>
+    </div>
+    <div class="resize-handle" data-win="terminal-window"></div>
+  </div>
+
+  <!-- CALCULATOR -->
+  <div class="window" id="calc-window" onclick="focusWindow('calc-window')">
+    <div class="window-titlebar" id="calc-titlebar">
+      <div class="traffic-lights">
+        <div class="tl tl-close" onclick="closeWindow('calc-window')"></div>
+        <div class="tl tl-min" onclick="minimizeWindow('calc-window')"></div>
+        <div class="tl tl-max"></div>
+      </div>
+      <span class="window-title">Calculator</span>
+    </div>
+    <div class="window-body" style="height:calc(100% - 40px)">
+      <div class="calc-body">
+        <div class="calc-display">
+          <div class="calc-sub" id="calc-sub"></div>
+          <div class="calc-main" id="calc-main">0</div>
+        </div>
+        <div class="calc-grid" id="calc-grid">
+          <button class="calc-btn func" data-v="AC">AC</button>
+          <button class="calc-btn func" data-v="+/-">+/-</button>
+          <button class="calc-btn func" data-v="%">%</button>
+          <button class="calc-btn op" data-v="/">÷</button>
+          <button class="calc-btn num" data-v="7">7</button>
+          <button class="calc-btn num" data-v="8">8</button>
+          <button class="calc-btn num" data-v="9">9</button>
+          <button class="calc-btn op" data-v="*">×</button>
+          <button class="calc-btn num" data-v="4">4</button>
+          <button class="calc-btn num" data-v="5">5</button>
+          <button class="calc-btn num" data-v="6">6</button>
+          <button class="calc-btn op" data-v="-">−</button>
+          <button class="calc-btn num" data-v="1">1</button>
+          <button class="calc-btn num" data-v="2">2</button>
+          <button class="calc-btn num" data-v="3">3</button>
+          <button class="calc-btn op" data-v="+">+</button>
+          <button class="calc-btn num zero" data-v="0">0</button>
+          <button class="calc-btn num" data-v=".">.</button>
+          <button class="calc-btn op" data-v="=">=</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SAFARI -->
+  <div class="window" id="safari-window" onclick="focusWindow('safari-window')">
+    <div class="window-titlebar" id="safari-titlebar">
+      <div class="traffic-lights">
+        <div class="tl tl-close" onclick="closeWindow('safari-window')"></div>
+        <div class="tl tl-min" onclick="minimizeWindow('safari-window')"></div>
+        <div class="tl tl-max"></div>
+      </div>
+      <span class="window-title">Safari</span>
+    </div>
+    <div style="display:flex;flex-direction:column;height:calc(100% - 40px)">
+      <div class="safari-toolbar">
+        <button class="safari-nav-btn">‹</button>
+        <button class="safari-nav-btn">›</button>
+        <input id="safari-url" type="text" value="claudeos://newtab">
+        <button class="safari-nav-btn">↻</button>
+      </div>
+      <div class="safari-content">
+        <div class="safari-homepage">
+          <div style="font-size:48px">🌐</div>
+          <div style="font-size:20px;color:#fff;font-weight:300;letter-spacing:-0.5px">Good afternoon, Priyanka</div>
+          <input class="safari-search-box" type="text" placeholder="Search the web">
+          <div class="safari-favorites">
+            <div class="safari-fav"><div class="fav-icon">📰</div><span>News</span></div>
+            <div class="safari-fav"><div class="fav-icon">🛍</div><span>Shop</span></div>
+            <div class="safari-fav"><div class="fav-icon">🎬</div><span>YouTube</span></div>
+            <div class="safari-fav"><div class="fav-icon">💼</div><span>LinkedIn</span></div>
+            <div class="safari-fav"><div class="fav-icon">🐙</div><span>GitHub</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="resize-handle" data-win="safari-window"></div>
+  </div>
+
+  <!-- PHOTOS -->
+  <div class="window" id="photos-window" onclick="focusWindow('photos-window')">
+    <div class="window-titlebar" id="photos-titlebar">
+      <div class="traffic-lights">
+        <div class="tl tl-close" onclick="closeWindow('photos-window')"></div>
+        <div class="tl tl-min" onclick="minimizeWindow('photos-window')"></div>
+        <div class="tl tl-max"></div>
+      </div>
+      <span class="window-title">Photos</span>
+    </div>
+    <div class="window-body" style="height:calc(100% - 40px)">
+      <div class="photos-grid" id="photos-grid"></div>
+    </div>
+    <div class="resize-handle" data-win="photos-window"></div>
+  </div>
+
+  <!-- MUSIC -->
+  <div class="window" id="music-window" onclick="focusWindow('music-window')">
+    <div class="window-titlebar" id="music-titlebar">
+      <div class="traffic-lights">
+        <div class="tl tl-close" onclick="closeWindow('music-window')"></div>
+        <div class="tl tl-min" onclick="minimizeWindow('music-window')"></div>
+        <div class="tl tl-max"></div>
+      </div>
+      <span class="window-title">Music</span>
+    </div>
+    <div class="window-body" style="height:calc(100% - 40px)">
+      <div class="music-body">
+        <div class="music-sidebar">
+          <div style="padding:8px 12px;font-size:10px;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:0.7px;margin-bottom:4px">Library</div>
+          <div class="music-nav active">🎵 Songs</div>
+          <div class="music-nav">💿 Albums</div>
+          <div class="music-nav">🎤 Artists</div>
+          <div class="music-nav">📋 Playlists</div>
+          <div style="border-top:0.5px solid rgba(255,255,255,0.08);margin:8px 0;"></div>
+          <div style="padding:0 12px;font-size:10px;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:0.7px;margin-bottom:4px">Playlists</div>
+          <div class="music-nav">❤️ Liked Songs</div>
+          <div class="music-nav">🏃 Workout</div>
+          <div class="music-nav">😌 Chill</div>
+        </div>
+        <div class="music-main">
+          <div class="now-playing">
+            <div class="album-art">🎶</div>
+            <div><div class="song-title" style="text-align:center">Blinding Lights</div><div class="song-artist" style="text-align:center">The Weeknd</div></div>
+            <div style="width:100%;padding:0 10px">
+              <div class="progress-bar"><div class="progress-fill"></div></div>
+              <div style="display:flex;justify-content:space-between;font-size:10px;color:rgba(255,255,255,0.3);margin-top:3px"><span>1:42</span><span>3:20</span></div>
+            </div>
+            <div class="music-controls">
+              <button class="music-btn">⏮</button>
+              <button class="music-btn play" id="play-btn" onclick="togglePlay()">⏸</button>
+              <button class="music-btn">⏭</button>
+            </div>
+          </div>
+          <div class="song-list">
+            <div class="song-row" style="background:rgba(255,69,58,0.15)"><span class="song-num">♪</span><div class="song-info"><div class="song-row-title" style="color:#ff3b30">Blinding Lights</div><div class="song-row-artist">The Weeknd</div></div><span class="song-dur">3:20</span></div>
+            <div class="song-row"><span class="song-num">2</span><div class="song-info"><div class="song-row-title">Levitating</div><div class="song-row-artist">Dua Lipa</div></div><span class="song-dur">3:23</span></div>
+            <div class="song-row"><span class="song-num">3</span><div class="song-info"><div class="song-row-title">Stay</div><div class="song-row-artist">The Kid LAROI</div></div><span class="song-dur">2:21</span></div>
+            <div class="song-row"><span class="song-num">4</span><div class="song-info"><div class="song-row-title">Peaches</div><div class="song-row-artist">Justin Bieber</div></div><span class="song-dur">3:18</span></div>
+            <div class="song-row"><span class="song-num">5</span><div class="song-info"><div class="song-row-title">good 4 u</div><div class="song-row-artist">Olivia Rodrigo</div></div><span class="song-dur">2:58</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="resize-handle" data-win="music-window"></div>
+  </div>
+
+  <!-- DOCK -->
+  <div id="dock">
+    <div class="dock-item" onclick="openWindow('finder')">
+      <div class="dock-icon" style="background:linear-gradient(135deg,#00c6ff,#0072ff)">🗂</div>
+      <div class="dock-dot" id="finder-dot"></div>
+      <div class="dock-tooltip">Finder</div>
+    </div>
+    <div class="dock-item" onclick="openWindow('safari')">
+      <div class="dock-icon" style="background:linear-gradient(135deg,#00b4d8,#48cae4,#0077b6)">🌐</div>
+      <div class="dock-dot" id="safari-dot" style="display:none"></div>
+      <div class="dock-tooltip">Safari</div>
+    </div>
+    <div class="dock-item" onclick="openWindow('notes')">
+      <div class="dock-icon" style="background:linear-gradient(135deg,#ffd60a,#ff9500)">📝</div>
+      <div class="dock-dot" id="notes-dot" style="display:none"></div>
+      <div class="dock-tooltip">Notes</div>
+    </div>
+    <div class="dock-item" onclick="openWindow('music')">
+      <div class="dock-icon" style="background:linear-gradient(135deg,#ff2d55,#ff6b6b)">🎵</div>
+      <div class="dock-dot" id="music-dot" style="display:none"></div>
+      <div class="dock-tooltip">Music</div>
+    </div>
+    <div class="dock-item" onclick="openWindow('photos')">
+      <div class="dock-icon" style="background:linear-gradient(135deg,#ff9a00,#ee0979,#ff9a00)">🖼</div>
+      <div class="dock-dot" id="photos-dot" style="display:none"></div>
+      <div class="dock-tooltip">Photos</div>
+    </div>
+    <div class="dock-item" onclick="openWindow('terminal')">
+      <div class="dock-icon" style="background:#1a1a1a;border:0.5px solid rgba(255,255,255,0.15)">⌨️</div>
+      <div class="dock-dot" id="terminal-dot" style="display:none"></div>
+      <div class="dock-tooltip">Terminal</div>
+    </div>
+    <div class="dock-item" onclick="openWindow('calc')">
+      <div class="dock-icon" style="background:linear-gradient(135deg,#2c2c2e,#48484a)">🧮</div>
+      <div class="dock-dot" id="calc-dot" style="display:none"></div>
+      <div class="dock-tooltip">Calculator</div>
+    </div>
+    <div class="dock-separator"></div>
+    <div class="dock-item" onclick="showNotification('Trash','Trash is empty','🗑')">
+      <div class="dock-icon" style="background:rgba(255,255,255,0.05);border:0.5px solid rgba(255,255,255,0.12)">🗑</div>
+      <div class="dock-tooltip">Trash</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const windowMap = {finder:'finder-window',safari:'safari-window',notes:'notes-window',terminal:'terminal-window',calc:'calc-window',photos:'photos-window',music:'music-window'};
+const openApps = {};
+function openWindow(name){const id=windowMap[name];const el=document.getElementById(id);if(!el)return;el.classList.add('visible');focusWindow(id);openApps[name]=true;const dot=document.getElementById(name+'-dot');if(dot)dot.style.display='block';document.getElementById('app-name-menu').textContent=name.charAt(0).toUpperCase()+name.slice(1);}
+function closeWindow(id){const el=document.getElementById(id);el.classList.remove('visible','active');const name=Object.keys(windowMap).find(k=>windowMap[k]===id);if(name){delete openApps[name];const dot=document.getElementById(name+'-dot');if(dot)dot.style.display='none';}}
+function minimizeWindow(id){document.getElementById(id).classList.remove('visible');}
+function focusWindow(id){document.querySelectorAll('.window').forEach(w=>w.classList.remove('active'));document.getElementById(id).classList.add('active');}
+function makeDraggable(tbId,winId){const tb=document.getElementById(tbId);const win=document.getElementById(winId);let dx=0,dy=0,mx=0,my=0;tb.addEventListener('mousedown',e=>{if(e.target.classList.contains('tl'))return;e.preventDefault();mx=e.clientX;my=e.clientY;dx=win.offsetLeft;dy=win.offsetTop;const move=ev=>{win.style.left=(dx+ev.clientX-mx)+'px';win.style.top=Math.max(28,dy+ev.clientY-my)+'px';win.style.right='auto';win.style.bottom='auto';};const up=()=>{document.removeEventListener('mousemove',move);document.removeEventListener('mouseup',up);};document.addEventListener('mousemove',move);document.addEventListener('mouseup',up);});}
+makeDraggable('finder-titlebar','finder-window');makeDraggable('notes-titlebar','notes-window');makeDraggable('terminal-titlebar','terminal-window');makeDraggable('calc-titlebar','calc-window');makeDraggable('safari-titlebar','safari-window');makeDraggable('photos-titlebar','photos-window');makeDraggable('music-titlebar','music-window');
+document.querySelectorAll('.resize-handle').forEach(h=>{h.addEventListener('mousedown',e=>{e.stopPropagation();e.preventDefault();const win=document.getElementById(h.dataset.win);const sx=e.clientX,sy=e.clientY,sw=win.offsetWidth,sh=win.offsetHeight;const move=ev=>{win.style.width=Math.max(320,sw+ev.clientX-sx)+'px';win.style.height=Math.max(200,sh+ev.clientY-sy)+'px';};const up=()=>{document.removeEventListener('mousemove',move);document.removeEventListener('mouseup',up);};document.addEventListener('mousemove',move);document.addEventListener('mouseup',up);});});
+function updateClock(){const now=new Date();document.getElementById('clock').textContent=now.toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});}
+updateClock();setInterval(updateClock,1000);
+let calcDisplay='0',calcSub='',calcOp=null,calcPrev=null,calcNew=true;
+function calcUpdate(){document.getElementById('calc-main').textContent=calcDisplay.length>9?parseFloat(calcDisplay).toExponential(3):calcDisplay;document.getElementById('calc-sub').textContent=calcSub;}
+document.getElementById('calc-grid').addEventListener('click',e=>{const v=e.target.dataset.v;if(!v)return;if(v==='AC'){calcDisplay='0';calcSub='';calcOp=null;calcPrev=null;calcNew=true;}else if(v==='+/-'){calcDisplay=String(-parseFloat(calcDisplay));}else if(v==='%'){calcDisplay=String(parseFloat(calcDisplay)/100);}else if(['+','-','*','/'].includes(v)){calcPrev=parseFloat(calcDisplay);calcOp=v;calcSub=calcDisplay+' '+{'+':'+','-':'−','*':'×','/':'÷'}[v];calcNew=true;}else if(v==='='){if(calcOp&&calcPrev!==null){const cur=parseFloat(calcDisplay);let r;if(calcOp==='+')r=calcPrev+cur;else if(calcOp==='-')r=calcPrev-cur;else if(calcOp==='*')r=calcPrev*cur;else if(calcOp==='/')r=calcPrev/cur;calcSub='';calcOp=null;calcPrev=null;calcDisplay=String(Math.round(r*1e10)/1e10);calcNew=true;}}else if(v==='.'){if(calcNew){calcDisplay='0.';calcNew=false;}else if(!calcDisplay.includes('.'))calcDisplay+='.';}else{if(calcNew||calcDisplay==='0'){calcDisplay=v;calcNew=false;}else if(calcDisplay.length<12)calcDisplay+=v;}calcUpdate();});
+const termCmds={help:()=>'Commands: help, ls, pwd, whoami, date, clear, echo [text], neofetch',ls:()=>'Applications  Desktop  Documents  Downloads  Library  Music  Pictures  Public',pwd:()=>'/Users/priyanka',whoami:()=>'priyanka',date:()=>new Date().toString(),neofetch:()=>`\n  ██████   ClaudeOS 1.0.0\n  ██  ██   ─────────────\n  ██████   Host: ClaudeMac Pro\n  ██  ██   CPU: Anthropic M3 Ultra\n  ██  ██   Memory: 128 GB\n           Shell: bash 5.2`,clear:()=>'__clear__'};
+const termOutput=document.getElementById('term-output');const termInput=document.getElementById('terminal-input');
+termInput.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const val=termInput.value.trim();termInput.value='';if(!val)return;const line=document.createElement('div');line.className='term-line';line.innerHTML=`<span class="term-prompt">priyanka@ClaudeOS ~ %</span> <span class="term-cmd">${val}</span>`;termOutput.appendChild(line);const parts=val.split(' ');const cmd=parts[0].toLowerCase();let result;if(cmd==='echo')result=parts.slice(1).join(' ');else if(termCmds[cmd])result=termCmds[cmd]();else result=`zsh: command not found: ${cmd}`;if(result==='__clear__'){termOutput.innerHTML='';return;}const out=document.createElement('div');out.className='term-line';out.style.whiteSpace='pre';out.innerHTML=`<span class="${result.startsWith('zsh:')?'term-error':'term-result'}">${result}</span>`;termOutput.appendChild(out);termOutput.scrollTop=termOutput.scrollHeight;});
+const photoEmojis=['🌄','🌅','🌃','🏔','🌊','🌸','🦁','🐬','🌺','🦋','🌙','⛄','🌈','🦅','🌻','🏖'];
+const photoBgs=['#ff6b6b','#4ecdc4','#45b7d1','#96ceb4','#ffeaa7','#dda0dd','#98d8c8','#f7dc6f','#82e0aa','#f1948a','#85c1e9','#f0b27a','#a569bd','#5dade2','#52be80','#f4d03f'];
+const pgrid=document.getElementById('photos-grid');photoEmojis.forEach((em,i)=>{const cell=document.createElement('div');cell.className='photo-cell';cell.style.background=photoBgs[i];cell.textContent=em;pgrid.appendChild(cell);});
+let playing=true;function togglePlay(){playing=!playing;document.getElementById('play-btn').textContent=playing?'⏸':'▶';}
+function showNotification(app,title,icon,body=''){const existing=document.querySelector('.notification');if(existing)existing.remove();const n=document.createElement('div');n.className='notification';n.innerHTML=`<div class="notification-header"><span style="font-size:20px">${icon}</span><span class="notification-app">${app}</span></div><div class="notification-title">${title}</div>${body?`<div class="notification-body">${body}</div>`:''}`; document.getElementById('desktop').appendChild(n);n.addEventListener('click',()=>n.remove());setTimeout(()=>{if(n.parentNode)n.remove();},4000);}
+setTimeout(()=>openWindow('finder'),200);
+setTimeout(()=>showNotification('ClaudeOS','Welcome to ClaudeOS!','🍎','Click dock icons to open apps.'),600);
+</script>
+</body>
+</html>
